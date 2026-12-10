@@ -1,42 +1,103 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    "helpers:pinGitHubActionDigests",
-    ":semanticCommits"
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: [
+    'config:recommended',
+    'helpers:pinGitHubActionDigests',
+    ':semanticCommits',
   ],
-  "rebaseWhen": "conflicted",
-  "prConcurrentLimit": 5,
-  "baseBranches": ["main"],
-  "labels": ["automated"],
-  "customManagers": [
+  rebaseWhen: 'auto',
+  rebaseLabel: 'rebase',
+  prConcurrentLimit: 5,
+  autoApprove: true,
+  automerge: true,
+  automergeType: 'pr',
+  baseBranches: [
+    'main',
+  ],
+  // e2e runs in the merge queue for every PR (no run-e2e-tests label any more).
+  labels: [
+    'automated',
+  ],
+  ignorePaths: [
+    // Renovate defaults minus '**/examples/**' and '**/tests/**' (so pep621 pins under tests/ are watched)
+    '**/node_modules/**',
+    '**/bower_components/**',
+    '**/vendor/**',
+    '**/__tests__/**',
+    '**/test/**',
+    '**/__fixtures__/**',
+    // Synced from upbound/sa-up (gitops/shared-files). Renovate bumps them there;
+    // bumping them here too gets overwritten (and looks like a downgrade) on the next sync.
+    '.github/workflows/ci.yaml',
+    '.github/workflows/composition-tests.yaml',
+    '.github/workflows/e2e.yaml',
+    '.github/workflows/tag.yml',
+    '.github/workflows/yamllint.yaml',
+  ],
+  crossplane: {
+    fileMatch: ['(^|/)examples/.*\\.ya?ml$']
+  },
+  packageRules: [
     {
-      "customType": "regex",
-      "description": "Bump up version in the Makefile",
-      "fileMatch": ["^Makefile$"],
-      "matchStrings": [
-        "UP_VERSION = (?<currentValue>.*?)\\n"
+      // Repo-specific workflows only; the synced ones are ignored above.
+      matchFileNames: [
+        '.github/**',
       ],
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "upbound/up",
-    }, {
-      "customType": "regex",
-      "description": "Bump uptest version in the Makefile",
-      "fileMatch": ["^Makefile$"],
-      "matchStrings": [
-        "UPTEST_VERSION = (?<currentValue>.*?)\\n"
+      groupName: 'github-actions dependencies',
+    },
+    {
+      matchFileNames: [
+        'upbound.yaml',
       ],
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "upbound/uptest",
-    }, {
-      "customType": "regex",
-      "description": "Bump providers/functions/configurations in crossplane.yaml",
-      "fileMatch": ["crossplane.yaml"],
-      "matchStrings": [
-        "#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s+depName=(?<depName>[^\\s]+)\\s*\\n\\s*version:\\s*\"(?<currentValue>[^\"]+)\""
-      ],
-      "datasourceTemplate": "{{{datasource}}}",
-      "depNameTemplate": "{{{depName}}}",
-    }
+      groupName: 'crossplane dependencies',
+    },
+    {
+      matchManagers: ['crossplane'],
+      matchFileNames: ['examples/**'],
+      groupName: 'examples'
+    },
+    {
+      // poetry supersedes pep621 for a pyproject.toml without a pep621 lockfile
+      // (renovatebot/renovate#37458) and also reads [project].dependencies, so
+      // match both managers.
+      matchManagers: ['pep621', 'poetry'],
+      matchFileNames: ['functions/**'],
+      groupName: 'python function dependencies',
+    },
+    {
+      matchManagers: ['pep621', 'poetry'],
+      matchFileNames: ['tests/**'],
+      groupName: 'python test dependencies',
+    },
   ],
+  customManagers: [
+    {
+      customType: 'regex',
+      description: 'Bump providers/functions/configurations in upbound.yaml',
+      fileMatch: [
+        'upbound.yaml',
+      ],
+      matchStrings: [
+        '#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s+depName=(?<depName>[^\\s]+)\\s*\\n\\s*version:\\s*"(?<currentValue>[^"]+)"',
+      ],
+      datasourceTemplate: '{{{datasource}}}',
+      depNameTemplate: '{{{depName}}}',
+    },
+    {
+      customType: 'regex',
+      description: 'Bump Helm chart versions embedded in the Python composition functions',
+      fileMatch: [
+        '^functions/.*\\.py$',
+      ],
+      matchStrings: [
+        '#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s+depName=(?<depName>[^\\s]+)\\s+registryUrl=(?<registryUrl>[^\\s]+)\\s*\\n\\s*"version":\\s*"(?<currentValue>[^"]+)"',
+      ],
+      datasourceTemplate: '{{{datasource}}}',
+      depNameTemplate: '{{{depName}}}',
+      registryUrlTemplate: '{{{registryUrl}}}',
+    },
+  ],
+  "git-submodules": {
+     "enabled": true
+  }
 }
